@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Fortnite 3D Offline</title>
+<style>
+  body { margin: 0; overflow: hidden; font-family: 'Segoe UI', sans-serif; user-select: none; background: #1a1a2e; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+  #hud { position: fixed; inset: 0; pointer-events: none; }
+  #crosshair {
+    position: absolute; top: 50%; left: 50%; width: 16px; height: 16px;
+    transform: translate(-50%, -50%); border: 2px solid rgba(255,255,255,0.85); border-radius: 50%;
+  }
+  #crosshair::after {
+    content: ''; position: absolute; top: 50%; left: 50%; width: 4px; height: 4px;
+    background: #00ffcc; transform: translate(-50%, -50%); border-radius: 50%;
+  }
+  #top-bar {
+    position: absolute; top: 15px; right: 20px; display: flex; gap: 15px;
+    background: rgba(0,0,0,0.65); padding: 10px 18px; border-radius: 8px; color: #fff; font-weight: bold; font-size: 18px;
+  }
+  #bars { position: absolute; bottom: 25px; left: 25px; width: 260px; }
+  .bar-wrap { background: rgba(0,0,0,0.65); height: 22px; border-radius: 6px; margin-top: 6px; overflow: hidden; position: relative; }
+  #shield-bar { background: linear-gradient(90deg, #0088ff, #00d4ff); height: 100%; width: 100%; }
+  #hp-bar { background: linear-gradient(90deg, #28a745, #5ce65c); height: 100%; width: 100%; }
+  .bar-text { position: absolute; inset: 0; color: #fff; font-weight: bold; font-size: 13px; line-height: 22px; padding-left: 10px; text-shadow: 1px 1px 2px #000; }
+  #hotbar { position: absolute; bottom: 25px; right: 25px; display: flex; gap: 8px; }
+  .slot {
+    width: 68px; height: 68px; background: rgba(0,0,0,0.65); border: 2px solid #555; border-radius: 8px;
+    color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 12px; font-weight: bold;
+  }
+  .slot.active { border-color: #ffdd00; background: rgba(255, 221, 0, 0.25); transform: scale(1.06); }
+  #mats { position: absolute; bottom: 105px; right: 25px; color: #ffdd55; font-weight: bold; font-size: 18px; text-shadow: 1px 1px 3px #000; }
+  #overlay {
+    position: fixed; inset: 0; background: rgba(15, 20, 40, 0.88); color: #fff;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; z-index: 10;
+  }
+  #overlay h1 { font-size: 48px; margin: 0 0 10px; color: #ffdd00; text-transform: uppercase; letter-spacing: 2px; }
+  #overlay p { font-size: 17px; max-width: 520px; line-height: 1.5; color: #ddd; }
+  #start-btn {
+    margin-top: 20px; padding: 15px 40px; font-size: 22px; font-weight: bold; border: none; border-radius: 8px;
+    background: #ffdd00; color: #111; cursor: pointer;
+  }
+  #start-btn:hover { background: #ffe84d; }
+  #storm-warn {
+    position: absolute; top: 70px; left: 50%; transform: translateX(-50%); color: #ff4dff;
+    font-weight: bold; font-size: 20px; text-shadow: 0 0 8px #000; display: none;
+  }
+</style>
+</head>
+<body>
+
+<div id="overlay">
+  <h1 id="title-text">FORTNITE 3D</h1>
+  <p id="desc-text"><b>WASD</b> — бег | <b>Пробел</b> — прыжок | <b>ЛКМ</b> — стрельба / стройка<br>
+  <b>1</b> — Автомат | <b>2</b> — Стена | <b>3</b> — Рампа | <b>4</b> — Пол | <b>R</b> — поворот | <b>E</b> — добыть дерево</p>
+  <button id="start-btn" type="button">ИГРАТЬ</button>
+</div>
+
+<div id="hud">
+  <div id="crosshair"></div>
+  <div id="storm-warn">⚠️ ВЫ В ЗОНЕ БУРИ! БЕГИТЕ В ЦЕНТР!</div>
+  <div id="top-bar">
+    <div>👥 Живых: <span id="alive-count">11</span></div>
+    <div>💀 Киллы: <span id="kill-count">0</span></div>
+    <div>🌀 Зона: <span id="storm-rad">120</span>м</div>
+  </div>
+  <div id="bars">
+    <div class="bar-wrap"><div id="shield-bar"></div><div class="bar-text">🛡️ ЩИТ: <span id="shield-val">100</span></div></div>
+    <div class="bar-wrap"><div id="hp-bar"></div><div class="bar-text">❤️ ЗДОРОВЬЕ: <span id="hp-val">100</span></div></div>
+  </div>
+  <div id="mats">🪵 Дерево: <span id="wood-val">500</span></div>
+  <div id="hotbar">
+    <div class="slot active" id="slot-1"><span>[1]</span><span>🔫 Автомат</span></div>
+    <div class="slot" id="slot-2"><span>[2]</span><span>🧱 Стена</span></div>
+    <div class="slot" id="slot-3"><span>[3]</span><span>📐 Рампа</span></div>
+    <div class="slot" id="slot-4"><span>[4]</span><span>⬜ Пол</span></div>
+  </div>
+</div>
+
+<canvas id="game"></canvas>
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+let W = canvas.width = window.innerWidth;
+let H = canvas.height = window.innerHeight;
+
+window.addEventListener('resize', () => {
+  W = canvas.width = window.innerWidth;
+  H = canvas.height = window.innerHeight;
+});
+
+let isPlaying = false;
+let gameOver = false;
+let yaw = 0, pitch = 0.15;
+let player = { x: 0, y: 0, z: 0, vy: 0, onGround: true, hp: 100, shield: 100, wood: 500, kills: 0 };
+let mode = 1;
+let buildRot = 0;
+let stormRadius = 120;
+const GRID = 4;
+
+const trees = [];
+for (let i = 0; i < 65; i++) {
+  const tx = (Math.random() - 0.5) * 210;
+  const tz = (Math.random() - 0.5) * 210;
+  if (Math.hypot(tx, tz) > 12) trees.push({ x: tx, z: tz, hp: 3 });
+}
+
+const bots = [];
+for (let i = 0; i < 10; i++) {
+  const a = (i / 10) * Math.PI * 2;
+  const d = 35 + Math.random() * 55;
+  bots.push({ x: Math.cos(a) * d, y: 0, z: Math.sin(a) * d, hp: 100, cd: 1 + Math.random() * 2, ang: Math.random() * 6.28 });
+}
+
+const builds = [];
+const bullets = [];
+const keys = {};
+
+window.addEventListener('keydown', e => {
+  keys[e.code] = true;
+  if (e.code === 'Digit1') setMode(1);
+  if (e.code === 'Digit2') setMode(2);
+  if (e.code === 'Digit3') setMode(3);
+  if (e.code === 'Digit4') setMode(4);
+  if (e.code === 'KeyR') buildRot += Math.PI / 2;
+  if (e.code === 'KeyE') harvestWood();
+});
+window.addEventListener('keyup', e => keys[e.code] = false);
+
+function setMode(m) {
+  mode = m;
+  document.querySelectorAll('.slot').forEach((el, idx) => el.classList.toggle('active', idx + 1 === m));
+}
+
+function harvestWood() {
+  for (let i = trees.length - 1; i >= 0; i--) {
+    if (Math.hypot(player.x - trees[i].x, player.z - trees[i].z) < 4.5) {
+      player.wood += 40;
+      trees[i].hp--;
+      document.getElementById('wood-val').textContent = player.wood;
+      if (trees[i].hp <= 0) trees.splice(i, 1);
+      break;
+    }
+  }
+}
+
+document.getElementById('start-btn').addEventListener('click', () => {
+  if (gameOver) {
+    location.reload();
+    return;
+  }
+  document.getElementById('overlay').style.display = 'none';
+  isPlaying = true;
+  if (canvas.requestPointerLock) {
+    try { canvas.requestPointerLock(); } catch (err) {}
+  }
+});
+
+window.addEventListener('mousemove', e => {
+  if (!isPlaying) return;
+  if (document.pointerLockElement === canvas || e.buttons === 2) {
+    yaw -= e.movementX * 0.003;
+    pitch = Math.max(-0.4, Math.min(0.8, pitch + e.movementY * 0.003));
+  }
+});
+
+window.addEventListener('mousedown', e => {
+  if (!isPlaying) return;
+  if (document.pointerLockElement !== canvas && canvas.requestPointerLock) {
+    try { canvas.requestPointerLock(); } catch (err) {}
+  }
+  if (e.button === 0) {
+    if (mode === 1) {
+      const dx = -Math.sin(yaw) * Math.cos(pitch);
+      const dy = -Math.sin(pitch);
+      const dz = -Math.cos(yaw) * Math.cos(pitch);
+      bullets.push({ x: player.x, y: player.y + 1.5, z: player.z, dx, dy, dz, life: 1.5, isPlayer: true });
+    } else {
+      placeBuild();
+    }
+  }
+});
+
+function getBuildSlot() {
+  const tx = player.x - Math.sin(yaw) * 4.2;
+  const tz = player.z - Math.cos(yaw) * 4.2;
+  const gx = Math.round(tx / GRID) * GRID;
+  const gz = Math.round(tz / GRID) * GRID;
+  const gy = Math.floor((player.y + 0.5) / GRID) * GRID;
+  const rot = Math.round(yaw / (Math.PI / 2)) * (Math.PI / 2) + buildRot;
+  return { type: mode, x: gx, y: gy, z: gz, rot };
+}
+
+function placeBuild() {
+  if (player.wood < 10) return;
+  player.wood -= 10;
+  document.getElementById('wood-val').textContent = player.wood;
+  builds.push(getBuildSlot());
+}
+
+function takeDamage(dmg) {
+  if (player.shield > 0) {
+    const abs = Math.min(player.shield, dmg);
+    player.shield -= abs;
+    dmg -= abs;
+  }
+  player.hp = Math.max(0, player.hp - dmg);
+  document.getElementById('shield-val').textContent = Math.ceil(player.shield);
+  document.getElementById('hp-val').textContent = Math.ceil(player.hp);
+  document.getElementById('shield-bar').style.width = player.shield + '%';
+  document.getElementById('hp-bar').style.width = player.hp + '%';
+  if (player.hp <= 0) endGame(false);
+}
+
+function endGame(win) {
+  isPlaying = false;
+  gameOver = true;
+  if (document.exitPointerLock) {
+    try { document.exitPointerLock(); } catch (err) {}
+  }
+  document.getElementById('overlay').style.display = 'flex';
+  document.getElementById('title-text').textContent = win ? '🏆 #1 VICTORY ROYALE!' : 'ВЫ ВЫБЫЛИ';
+  document.getElementById('title-text').style.color = win ? '#00ffcc' : '#ff4444';
+  document.getElementById('desc-text').textContent = 'Устранено противников: ' + player.kills;
+  document.getElementById('start-btn').textContent = 'ИГРАТЬ СНОВА';
+}
+let camX = 0, camY = 3, camZ = 5;
+function project(x, y, z) {
+  let dx = x - camX, dy = y - camY, dz = z - camZ;
+  const cosY = Math.cos(-yaw), sinY = Math.sin(-yaw);
+  const rx = dx * cosY - dz * sinY;
+  const rz = dx * sinY + dz * cosY;
+  const cosP = Math.cos(-pitch), sinP = Math.sin(-pitch);
+  const ry = dy * cosP - rz * sinP;
+  const fz = dy * sinP + rz * cosP;
+  if (fz >= -0.2) return null;
+  const fov = H * 0.85;
+  const scale = fov / (-fz);
+  return { sx: W / 2 + rx * scale, sy: H / 2 - ry * scale, depth: -fz, scale };
+}
+
+function drawPoly(pts, fill, stroke) {
+  const proj = [];
+  for (const p of pts) {
+    const pr = project(p[0], p[1], p[2]);
+    if (!pr) return;
+    proj.push(pr);
+  }
+  const avgDepth = proj.reduce((s, p) => s + p.depth, 0) / proj.length;
+  renderList.push({
+    depth: avgDepth,
+    draw: () => {
+      ctx.beginPath();
+      ctx.moveTo(proj[0].sx, proj[0].sy);
+      for (let i = 1; i < proj.length; i++) ctx.lineTo(proj[i].sx, proj[i].sy);
+      ctx.closePath();
+      if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+      if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 1.5; ctx.stroke(); }
+    }
+  });
+}
+
+function drawBox(x, y, z, w, h, d, color) {
+  const hw = w / 2, hd = d / 2;
+  drawPoly([[x-hw,y,z-hd],[x+hw,y,z-hd],[x+hw,y+h,z-hd],[x-hw,y+h,z-hd]], color, '#111');
+  drawPoly([[x-hw,y,z+hd],[x+hw,y,z+hd],[x+hw,y+h,z+hd],[x-hw,y+h,z+hd]], color, '#111');
+  drawPoly([[x-hw,y,z-hd],[x-hw,y,z+hd],[x-hw,y+h,z+hd],[x-hw,y+h,z-hd]], color, '#111');
+  drawPoly([[x+hw,y,z-hd],[x+hw,y,z+hd],[x+hw,y+h,z+hd],[x+hw,y+h,z-hd]], color, '#111');
+  drawPoly([[x-hw,y+h,z-hd],[x+hw,y+h,z-hd],[x+hw,y+h,z+hd],[x-hw,y+h,z+hd]], color, '#111');
+}
+
+function drawBuildMesh(b, isGhost) {
+  const fill = isGhost ? 'rgba(0, 229, 255, 0.35)' : '#c68642';
+  const stroke = isGhost ? '#00ffff' : '#5c3a18';
+  const h = GRID / 2;
+  const c = Math.cos(b.rot), s = Math.sin(b.rot);
+  const rotPt = (lx, ly, lz) => [b.x + lx * c - lz * s, b.y + ly, b.z + lx * s + lz * c];
+
+  if (b.type === 2) {
+    drawPoly([rotPt(-h,0,0), rotPt(h,0,0), rotPt(h,GRID,0), rotPt(-h,GRID,0)], fill, stroke);
+  } else if (b.type === 3) {
+    drawPoly([rotPt(-h,0,h), rotPt(h,0,h), rotPt(h,GRID,-h), rotPt(-h,GRID,-h)], fill, stroke);
+  } else if (b.type === 4) {
+    drawPoly([rotPt(-h,0.05,-h), rotPt(h,0.05,-h), rotPt(h,0.05,h), rotPt(-h,0.05,h)], fill, stroke);
+  }
+}
+
+let renderList = [];
+let lastTime = performance.now();
+
+function loop(now) {
+  requestAnimationFrame(loop);
+  const dt = Math.min(0.05, (now - lastTime) / 1000);
+  lastTime = now;
+
+  if (isPlaying) {
+    const speed = 11;
+    const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+    const rx = Math.cos(yaw), rz = -Math.sin(yaw);
+    let mx = 0, mz = 0;
+    if (keys['KeyW']) { mx += fx; mz += fz; }
+    if (keys['KeyS']) { mx -= fx; mz -= fz; }
+    if (keys['KeyD']) { mx += rx; mz += rz; }
+    if (keys['KeyA']) { mx -= rx; mz -= rz; }
+    const len = Math.hypot(mx, mz);
+    if (len > 0) {
+      player.x += (mx / len) * speed * dt;
+      player.z += (mz / len) * speed * dt;
+    }
+
+    if (keys['Space'] && player.onGround) {
+      player.vy = 10.5;
+      player.onGround = false;
+    }
+    player.vy -= 26 * dt;
+    player.y += player.vy * dt;
+
+    let floorY = 0;
+    for (const b of builds) {
+      if (Math.abs(player.x - b.x) < GRID / 2 && Math.abs(player.z - b.z) < GRID / 2) {
+        if (b.type === 4 && player.y >= b.y - 0.5) floorY = Math.max(floorY, b.y + 0.1);
+        if (b.type === 3) {
+          const lz = -(player.x - b.x) * Math.sin(b.rot) - (player.z - b.z) * Math.cos(b.rot);
+          const ry = b.y + ((lz + GRID / 2) / GRID) * GRID;
+          if (player.y >= ry - 0.9) floorY = Math.max(floorY, ry);
+        }
+      }
+    }
+    if (player.y <= floorY) {
+      player.y = floorY;
+      player.vy = 0;
+      player.onGround = true;
+    }
+
+    if (stormRadius > 12) {
+      stormRadius -= 1.1 * dt;
+      document.getElementById('storm-rad').textContent = Math.ceil(stormRadius);
+    }
+    const inStorm = Math.hypot(player.x, player.z) > stormRadius;
+    document.getElementById('storm-warn').style.display = inStorm ? 'block' : 'none';
+    if (inStorm) takeDamage(4 * dt);
+
+    for (let i = bullets.length - 1; i >= 0; i--) {
+      const b = bullets[i];
+      b.x += b.dx * 55 * dt;
+      b.y += b.dy * 55 * dt;
+      b.z += b.dz * 55 * dt;
+      b.life -= dt;
+      let hit = false;
+
+      for (const w of builds) {
+        if (Math.hypot(b.x - w.x, b.z - w.z) < 2 && Math.abs(b.y - (w.y + 2)) < 2.2) { hit = true; break; }
+      }
+
+      if (!hit && b.isPlayer) {
+        for (let j = bots.length - 1; j >= 0; j--) {
+          const bot = bots[j];
+          if (Math.hypot(b.x - bot.x, b.z - bot.z) < 1.1 && Math.abs(b.y - (bot.y + 1.2)) < 1.3) {
+            bot.hp -= 35;
+            hit = true;
+            if (bot.hp <= 0) {
+              bots.splice(j, 1);
+              player.kills++;
+              document.getElementById('kill-count').textContent = player.kills;
+              document.getElementById('alive-count').textContent = bots.length + 1;
+              if (bots.length === 0) endGame(true);
+            }
+            break;
+          }
+        }
+      } else if (!hit && !b.isPlayer) {
+        if (Math.hypot(b.x - player.x, b.z - player.z) < 0.9 && Math.abs(b.y - (player.y + 1.2)) < 1.3) {
+          takeDamage(12);
+          hit = true;
+        }
+      }
+      if (hit || b.life <= 0) bullets.splice(i, 1);
+    }
+
+    for (const bot of bots) {
+      const dx = player.x - bot.x, dz = player.z - bot.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist < 45) {
+        if (dist > 14) {
+          bot.x += (dx / dist) * 5.5 * dt;
+          bot.z += (dz / dist) * 5.5 * dt;
+        }
+        bot.cd -= dt;
+        if (bot.cd <= 0) {
+          bot.cd = 1.5 + Math.random();
+          const len3 = Math.hypot(dx, player.y - bot.y, dz);
+          bullets.push({
+            x: bot.x, y: bot.y + 1.4, z: bot.z,
+            dx: dx / len3 + (Math.random() - 0.5) * 0.08,
+            dy: (player.y - bot.y) / len3,
+            dz: dz / len3 + (Math.random() - 0.5) * 0.08,
+            life: 1.5, isPlayer: false
+          });
+        }
+      } else {
+        bot.x += Math.cos(bot.ang) * 4 * dt;
+        bot.z += Math.sin(bot.ang) * 4 * dt;
+        if (Math.hypot(bot.x, bot.z) > stormRadius - 5) bot.ang = Math.atan2(-bot.z, -bot.x);
+      }
+    }
+  }
+
+  const offX = Math.cos(yaw) * 0.9 + Math.sin(yaw) * 4.5 * Math.cos(pitch);
+  const offZ = -Math.sin(yaw) * 0.9 + Math.cos(yaw) * 4.5 * Math.cos(pitch);
+  camX = player.x + offX;
+  camY = player.y + 2.2 + Math.sin(pitch) * 2.5;
+  camZ = player.z + offZ;
+
+  const horizon = H / 2 + Math.sin(pitch) * H * 0.85;
+  ctx.fillStyle = '#5bb8ff';
+  ctx.fillRect(0, 0, W, Math.max(0, horizon));
+  ctx.fillStyle = '#43a047';
+  ctx.fillRect(0, Math.max(0, horizon), W, H);
+
+  renderList = [];
+
+  const gx0 = Math.floor(player.x / 10) * 10;
+  const gz0 = Math.floor(player.z / 10) * 10;
+  for (let x = gx0 - 50; x <= gx0 + 50; x += 10) {
+    for (let z = gz0 - 50; z <= gz0 + 50; z += 10) {
+      const p1 = project(x, 0, z), p2 = project(x + 10, 0, z), p3 = project(x, 0, z + 10);
+      if (p1 && p2 && p3) {
+        ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+        ctx.beginPath();
+        ctx.moveTo(p1.sx, p1.sy); ctx.lineTo(p2.sx, p2.sy);
+        ctx.moveTo(p1.sx, p1.sy); ctx.lineTo(p3.sx, p3.sy);
+        ctx.stroke();
+      }
+    }
+  }
+
+  for (let i = 0; i < 36; i++) {
+    const a1 = (i / 36) * Math.PI * 2, a2 = ((i + 1) / 36) * Math.PI * 2;
+    drawPoly([
+      [Math.cos(a1)*stormRadius, 0, Math.sin(a1)*stormRadius],
+      [Math.cos(a2)*stormRadius, 0, Math.sin(a2)*stormRadius],
+      [Math.cos(a2)*stormRadius, 25, Math.sin(a2)*stormRadius],
+      [Math.cos(a1)*stormRadius, 25, Math.sin(a1)*stormRadius]
+    ], 'rgba(170, 0, 255, 0.22)', null);
+  }
+
+  for (const t of trees) {
+    if (Math.hypot(t.x - player.x, t.z - player.z) < 90) {
+      drawBox(t.x, 0, t.z, 0.9, 3.5, 0.9, '#6d4c41');
+      drawBox(t.x, 3.5, t.z, 3.6, 4.2, 3.6, '#2e7d32');
+    }
+  }
+
+  for (const b of builds) drawBuildMesh(b, false);
+  if (isPlaying && mode > 1) drawBuildMesh(getBuildSlot(), true);
+
+  drawBox(player.x, player.y, player.z, 0.8, 1.5, 0.5, '#1e88e5');
+  drawBox(player.x, player.y + 1.5, player.z, 0.55, 0.55, 0.55, '#ffcc99');
+
+  for (const bot of bots) {
+    drawBox(bot.x, bot.y, bot.z, 0.8, 1.5, 0.5, '#e53935');
+    drawBox(bot.x, bot.y + 1.5, bot.z, 0.55, 0.55, 0.55, '#ffcc99');
+  }
+
+  for (const b of bullets) {
+    const pr = project(b.x, b.y, b.z);
+    if (pr) {
+      renderList.push({
+        depth: pr.depth,
+        draw: () => {
+          ctx.fillStyle = b.isPlayer ? '#ffee00' : '#ff3333';
+          ctx.beginPath();
+          ctx.arc(pr.sx, pr.sy, Math.max(2, pr.scale * 0.15), 0, Math.PI * 2);
+          ctx.fill();
+        }
+      });
+    }
+  }
+
+  renderList.sort((a, b) => b.depth - a.depth);
+  for (const item of renderList) item.draw();
+}
+
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
